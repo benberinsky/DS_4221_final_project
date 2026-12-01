@@ -80,3 +80,70 @@ _TODO: one paragraph per member._
 _TODO: list which code was AI-assisted. Every team member must be able to
 explain every line._
 
+### Ingestion:
+
+## Current setup (run from repo root)
+
+`data/` (PDFs) and `aviation.db` are not in git. Rebuild them from the PDFs (Option A). This is the reproducible path.
+
+### 1. Python environment
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install pymupdf
+```
+
+### Option A: Rebuild from the PDFs (reproducible path)
+
+**2. Download the six handbooks into `data/`**
+```bash
+mkdir -p data && cd data
+curl -L -o phak.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/faa-h-8083-25c.pdf
+curl -L -o afh.pdf  https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/airplane_handbook/00_afh_full.pdf
+curl -L -o amta.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/FAA-H-8083-31B_Aviation_Maintenance_Technician_Handbook.pdf
+curl -L -o amtg.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/amtg_handbook.pdf
+curl -L -o amtp.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/amt_powerplant_handbook.pdf
+cd ..
+```
+The Airbus manual blocks curl. Open this link in a browser and save it as `data/a350.pdf`:
+https://www.aircraft.airbus.com/sites/g/files/jlcbta126/files/2023-02/Airbus-Commercial-Aircraft-AC-A350-900-1000.pdf
+
+**3. Check page counts**
+```bash
+python -c "
+import pymupdf, glob
+for f in sorted(glob.glob('data/*.pdf')):
+    print(f, len(pymupdf.open(f)), 'pages')
+"
+```
+Expected: a350 496, afh 406, amta 1052, amtg 677, amtp 500, phak 522. If a file is only a few KB, the download failed. Re-download it in a browser.
+
+**4. Run ingest**
+```bash
+python ingest.py aviation.db phak=data/phak.pdf afh=data/afh.pdf amta=data/amta.pdf amtg=data/amtg.pdf amtp=data/amtp.pdf a350=data/a350.pdf
+```
+Expected: 2,568 documents, 9,312 chunks. Use these exact names (`phak`, `afh`, ...). They become the start of every `doc_id`.
+
+**5. Verify**
+```bash
+sqlite3 aviation.db "SELECT handbook, COUNT(*) AS docs, MAX(page_start) AS last_page FROM documents GROUP BY handbook;"
+```
+Expected:
+```
+a350|28|464
+afh|251|373
+amta|924|992
+amtg|665|654
+amtp|257|456
+phak|443|450
+```
+
+### Option B (team only): shared copy
+Team members can download `aviation.db` from the team Google Drive instead of rebuilding, put it in the repo root, and run step 5 to confirm it matches. It's not in git on purpose: it contains the Airbus manual's text, which we link to but don't redistribute publicly.
+
+### Notes
+- Aerodynamics for Naval Aviators is not included: the FAA link in the proposal is dead and the PDF is a scan with OCR text.
+- If anyone changes `ingest.py`, push it and have everyone re-run step 4, so `doc_id`s stay in sync.
+- Later steps (embed, index, retrieve, evaluate) will be added below as they're built.
+c
+
