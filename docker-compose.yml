@@ -1,0 +1,17 @@
+# Postgres 17 with the pgvector extension.
+# Start: docker compose up -d     Stop: docker compose down
+# Data persists in the `pgdata` volume. `docker compose down -v` deletes it.
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: aviation_rag
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

@@ -37,7 +37,7 @@ CREATE INDEX IF NOT EXISTS chunks_doc_idx ON chunks(doc_id);
 -- output; change it here if you truncate dimensions.
 CREATE TABLE IF NOT EXISTS embeddings (
     chunk_id TEXT NOT NULL REFERENCES chunks(chunk_id),
-    model    TEXT NOT NULL,                -- e.g. 'embeddinggemma-2'
+    model    TEXT NOT NULL,                -- e.g. 'embeddinggemma-300m'
     dim      INT  NOT NULL,
     vector   vector(768) NOT NULL,
     PRIMARY KEY (chunk_id, model)
@@ -81,7 +81,7 @@ CREATE TRIGGER eval_questions_check
 -- CREATE INDEX embeddings_hnsw_gemma
 --     ON embeddings USING hnsw (vector vector_cosine_ops)
 --     WITH (m = 16, ef_construction = 64)
---     WHERE model = 'embeddinggemma-2';
+--     WHERE model = 'embeddinggemma-300m';
 --
 -- Sweep ef_search for the recall-vs-latency table:
 --     SET hnsw.ef_search = 40;   -- try 10, 20, 40, 80, 160
@@ -89,5 +89,5 @@ CREATE TRIGGER eval_questions_check
 -- Exact baseline for ground truth (drop the index, or force a seq scan):
 --     SET enable_indexscan = off;
 --     SELECT chunk_id FROM embeddings
---     WHERE model = 'embeddinggemma-2'
+--     WHERE model = 'embeddinggemma-300m'
 --     ORDER BY vector <=> '[...]' LIMIT 10;

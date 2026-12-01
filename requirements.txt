@@ -10,3 +10,7 @@ pymupdf4llm==2.2
 pymupdf_layout==2.2
 PyYAML==6.0.4
 tabulate==0.10.0
+sentence-transformers>=5.0
+torch
+psycopg[binary]>=3.2
+pgvector>=0.3

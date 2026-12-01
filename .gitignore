@@ -4,3 +4,5 @@ data/*.pdf
 data/
 *.db
 __pycache__/
+.env
+

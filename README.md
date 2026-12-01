@@ -145,5 +145,46 @@ Team members can download `aviation.db` from the team Google Drive instead of re
 - Aerodynamics for Naval Aviators is not included: the FAA link in the proposal is dead and the PDF is a scan with OCR text.
 - If anyone changes `ingest.py`, push it and have everyone re-run step 4, so `doc_id`s stay in sync.
 - Later steps (embed, index, retrieve, evaluate) will be added below as they're built.
-c
+
+### Embedding (EmbeddingGemma -> Postgres + pgvector)
+
+**1. Install the packages and get access to the model**
+```bash
+pip install -r requirements.txt
+```
+EmbeddingGemma is gated. Accept the license at https://huggingface.co/google/embeddinggemma-300m, then log in with an access token:
+```bash
+hf auth login
+```
+(`hf` replaced the older `huggingface-cli` command.)
+
+**2. Start Postgres and load the schema** (open Docker Desktop first)
+```bash
+docker compose up -d
+docker compose exec -T db psql -U postgres -d aviation_rag < schema.sql
+```
+
+**3. Copy `documents` and `chunks` from `aviation.db` into Postgres**
+```bash
+python load_pg.py aviation.db
+```
+
+**4. Embed every chunk**
+```bash
+python embed.py
+```
+Re-running skips chunks that already have an embedding.
+
+**5. Build the HNSW index and record the build time**
+```bash
+docker compose exec db psql -U postgres -d aviation_rag
+```
+```sql
+\timing on
+CREATE INDEX embeddings_hnsw_gemma ON embeddings
+  USING hnsw (vector vector_cosine_ops) WITH (m = 16, ef_construction = 64)
+  WHERE model = 'embeddinggemma-300m';
+```
+
+Queries must be embedded with `model.encode_query(...)`, not `encode_document(...)`. The two add different prefixes, and mixing them lowers retrieval quality.
 
