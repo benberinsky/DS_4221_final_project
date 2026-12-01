@@ -12,7 +12,6 @@ import re
 import sqlite3
 import sys
 from datetime import datetime, timezone
-
 import pymupdf
 
 BODY_SIZE = (9.5, 10.5)  # running text is 10 pt in all three handbooks
