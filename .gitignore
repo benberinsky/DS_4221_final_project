@@ -2,3 +2,5 @@
 data/*.pdf
 .venv/
 data/
+*.db
+__pycache__/

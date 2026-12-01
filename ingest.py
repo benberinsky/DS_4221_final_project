@@ -45,7 +45,9 @@ def classify(size, bold, text):
     if CAPTION_RE.match(text):
         return "caption"  # keep: captions describe figures in words
     if BACK_MATTER_PAGE_RE.match(text):
-        return "back_matter"  # "A-1", "G-3", "I-12": appendix/glossary/index
+        if BODY_SIZE[0] <= size < BODY_SIZE[1] and not bold:
+            return "back_matter"  # real page number: "A-1", "G-3", "I-12"
+        return None  # same pattern in a figure label (e.g. "U-500"): drop it
     if size >= 13.5 and CHAPTER_RE.match(text):  # display font, not always bold
         return "chapter"
     if (
