@@ -1,0 +1,11 @@
+q_id,question,relevant_doc_ids,author,reference_answer
+p1,"What are the four forces acting on an airplane in flight, and how do they relate in steady, unaccelerated flight?","amta-ch02-thrust-drag;amtg-ch05-aircraft-theory-of-flight;phak-ch03-lift-and-basic-aerodynamics;phak-ch04-forces-acting-on-the-aircraft;phak-ch05-chapter-5","Partner",""
+p2,"What is ground effect, and how does it change an airplane's lift and drag during takeoff and landing?","afh-ch06-ground-effect-on-takeoff;afh-ch09-ground-effect;phak-ch05-ground-effect","Partner",""
+p3,"What are the three types of airframe structural stresses that a fuselage is designed to withstand?","amta-ch04-aircraft-metal-structural-repair","Partner",""
+p4,"What causes a propeller to be twisted from hub to tip?","amtp-ch07-propeller-aerodynamic-process;phak-ch05-basic-propeller-principles","Partner",""
+p5,"What is the difference between a stall and a spin, and what is the standard recovery procedure for each?","afh-ch05-stalls","Partner",""
+p6,"What are the five hazardous attitudes identified in aeronautical decision-making?","phak-ch02-hazard-and-risk","Partner",""
+p7,"Why does a magnetic compass show errors when an airplane is turning from a northerly heading?","phak-ch08-magnetic-compass-induced-errors","Partner",""
+p8,"What is the purpose of a magneto's impulse coupling, and when does it operate?","amtp-ch04-auxiliary-ignition-units","Partner",""
+p9,"How do you determine density altitude?","phak-ch11-density-altitude;phak-ch08-types-of-altitude","Partner",""
+p10,"What are the main differences between a reciprocating engine's wet-sump and dry-sump lubrication systems?","amtp-ch06-reciprocating-engine-lubrication-systems","Partner",""
