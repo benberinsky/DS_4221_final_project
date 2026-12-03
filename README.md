@@ -1,75 +1,242 @@
 # DS 4221 Final Project - Aviation RAG
 
-Question answering over six aviation handbooks (FAA, Airbus),
-with cited handbook sections. Built for Advanced Databases for Data Science,
-Fall 2026.
+Question answering over aviation handbooks (FAA and Airbus), with cited handbook
+sections. Built for Advanced Databases for Data Science, Fall 2026.
 
 **Team:** Benjamin Berinsky, Stefan Regalia, Tyler Abele
 
 ## What it does
 
-Answers factual and procedural questions that a student pilot or A&P mechanic
-would ask, citing the handbook chapter and pages each answer came from.
+Answers factual and procedural questions that a student pilot or A&P mechanic would
+ask, and cites the handbook chapter and PDF page each answer came from.
 
-Pipeline: PDF -> chunk -> embed (EmbeddingGemma) -> PostgreSQL + pgvector
-(HNSW) -> top-k retrieval -> LLM answer with citations -> evaluation.
+Pipeline: PDF -> chunk -> embed (EmbeddingGemma) -> PostgreSQL + pgvector (HNSW)
+-> top-k retrieval -> LLM answer with citations -> evaluation.
 
 ## Corpus
 
-Six handbooks (3,696 pages). The PDFs are **not** committed to this repo.
-Run `python src/download.py` to fetch them from the URLs listed in
-`corpus_urls.txt`. Five are U.S. government works; the Airbus A350 manual is
-publicly posted by Airbus and is linked, not redistributed.
+Six handbooks, 3,696 pages, ingested into 2,603 sections ("documents") and 9,442
+chunks (200 words, 40-word overlap).
 
-## Setup
+| Key  | Handbook                                              | Publisher | Pages |
+|------|-------------------------------------------------------|-----------|-------|
+| phak | Pilot's Handbook of Aeronautical Knowledge            | FAA       | 522   |
+| afh  | Airplane Flying Handbook                              | FAA       | 406   |
+| amta | Aviation Maintenance Technician Handbook - Airframe   | FAA       | 1,052 |
+| amtg | Aviation Maintenance Technician Handbook - General    | FAA       | 677   |
+| amtp | Aviation Maintenance Technician Handbook - Powerplant | FAA       | 500   |
+| a350 | A350 Aircraft Characteristics, Rev. Feb 01/26         | Airbus    | 539   |
 
-Requirements: Python 3.12+, Docker.
+Our proposal listed a seventh handbook, *Aerodynamics for Naval Aviators* (U.S. Navy).
+It is not included: the FAA link in the proposal is dead and the available PDF is a
+scan with OCR text.
 
-```bash
-git clone <repo-url> && cd aviation-rag
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-
-docker compose up -d                 # Postgres + pgvector
-psql -h localhost -U postgres -d aviation_rag -f schema.sql
-```
-
-## Reproduce the results
-
-```bash
-python src/download.py               # 1. fetch the PDFs
-python src/ingest.py                 # 2. documents + chunks tables
-python src/embed.py                  # 3. embeddings table
-python src/index.py                  # 4. build HNSW index, log build time
-python src/retrieve.py "What causes an airplane to stall?"
-python src/generate.py "What causes an airplane to stall?"
-python src/evaluate.py               # 5. recall@5, recall@10, MRR, rubric
-python src/benchmark.py              # 6. QPS and recall@10 vs ef_search
-```
+The PDFs and `aviation.db` are **not** in this repo. Five of the six are U.S.
+government works. The Airbus manual is publicly posted by Airbus and is linked, not
+redistributed, which is also why `aviation.db` (it contains the Airbus text) stays out
+of git.
 
 ## Repo layout
 
 ```
-schema.sql          four tables: documents, chunks, embeddings, eval_questions
-src/                pipeline scripts (one per stage)
-eval/questions.csv  30+ questions, authors, relevant doc IDs
-notebooks/          exploration and report figures only
-report/             final report
+schema.sql         four tables: documents, chunks, embeddings, eval_questions
+docker-compose.yml Postgres 17 with pgvector
+ingest.py          PDFs -> sections and chunks (SQLite file aviation.db)
+load_pg.py         aviation.db -> Postgres (documents, chunks)
+embed.py           chunks -> EmbeddingGemma vectors in Postgres
+index.py           builds the HNSW index; benchmarks it against exact search
+retrieve.py        question -> top-k chunks with citations
+generate.py        retrieve, then ask an LLM for a cited answer
+load_questions.py  eval/questions.csv -> eval_questions table
+evaluate.py        retrieval metrics: hit@k, recall@k, MRR
+eval/questions.csv 30 evaluation questions, labels, authors, reference answers
+results/           benchmark output written by index.py (generated)
+report/            final report draft
 ```
+
+## Tables
+
+- `documents(doc_id PK, source, title, ingested_at, handbook, publisher, chapter, section, page_start, page_end, url)`:
+  one row per handbook section (a heading and the text under it).
+- `chunks(chunk_id PK, doc_id FK, ordinal, text, n_tokens, chunk_config)`: fixed word
+  windows. `chunk_id` includes the chunk configuration (for example `w200o40`), so
+  re-chunking never reuses an id. `n_tokens` counts words, not model tokens.
+- `embeddings(chunk_id FK, model, dim, vector; PK (chunk_id, model))`: 768-dimension
+  EmbeddingGemma vectors, normalized.
+- `eval_questions(q_id PK, question, relevant_doc_ids, author, reference_answer)`:
+  labeled at the document level so re-chunking does not invalidate labels. A trigger
+  rejects any `relevant_doc_ids` entry that is not in `documents`.
+
+## Setup
+
+Requirements: Python 3.12, Docker, and (for answers) Ollama or the course LLM endpoint.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+docker compose up -d
+docker compose exec -T db psql -U postgres -d aviation_rag < schema.sql
+```
+
+EmbeddingGemma is gated. Accept the license at
+https://huggingface.co/google/embeddinggemma-300m, then run `hf auth login`.
+
+## Rebuild from scratch
+
+**1. Download the PDFs into `data/`.**
+
+```bash
+mkdir -p data && cd data
+curl -L -o phak.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/faa-h-8083-25c.pdf
+curl -L -o afh.pdf https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/airplane_handbook/00_afh_full.pdf
+curl -L -o amta.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/FAA-H-8083-31B_Aviation_Maintenance_Technician_Handbook.pdf
+curl -L -o amtg.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/amtg_handbook.pdf
+curl -L -o amtp.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/amt_powerplant_handbook.pdf
+cd ..
+```
+
+The Airbus manual blocks curl. Download it in a browser from Airbus's A350
+"Aircraft Characteristics - Airport and Maintenance Planning" page and save it as
+`data/a350.pdf`. We use **Rev. Feb 01/26 (539 pages)**. The older 2023 file
+(496 pages) gives different A350 sections, so check the page count.
+
+If a PDF is only a few KB, the download failed; re-download it in a browser. Expected
+page counts: a350 539, afh 406, amta 1052, amtg 677, amtp 500, phak 522.
+
+**2. Ingest, then load into Postgres.**
+
+```bash
+python ingest.py aviation.db phak=data/phak.pdf afh=data/afh.pdf amta=data/amta.pdf amtg=data/amtg.pdf amtp=data/amtp.pdf a350=data/a350.pdf
+python load_pg.py aviation.db
+```
+
+Expected: 2,603 documents and 9,442 chunks. Use these exact keys; they become the start
+of every `doc_id`. Sections per handbook: a350 63, afh 251, amta 924, amtg 665,
+amtp 257, phak 443.
+
+The A350 manual's layout differs from the FAA handbooks (12 pt body text, section codes
+such as `2-7-0` instead of "Chapter N"), so `ingest.py` reads it with its own function,
+`build_sections_a350`. The FAA rules are unchanged.
+
+Team members can instead download `aviation.db` from the team Google Drive, but the
+Drive copy was built from the 2023 A350 file; replace it with a rebuild first. If anyone
+changes `ingest.py`, everyone must re-run ingestion so `doc_id`s stay in sync.
+
+**3. Embed every chunk.** On the CPU (the Mac GPU returned NaN vectors in batches),
+about 5 minutes on an Apple M4 Pro. Re-running skips chunks that are already embedded.
+
+```bash
+python embed.py
+```
+
+**4. Build the HNSW index and benchmark it.**
+
+```bash
+python index.py
+```
+
+Builds `embeddings_hnsw_gemma300m` (m=16, ef_construction=64 by default), times the
+build, and compares HNSW at several `ef_search` values with exact numpy and Postgres
+scans (recall@10, latency, queries per second). Output: `results/index_benchmark.csv`.
+Add `--random-queries 200` for steadier timing numbers.
+
+## Ask a question
+
+Retrieve the top-k chunks:
+
+```bash
+python retrieve.py "What causes an airplane to stall?" -k 5
+```
+
+Generate a cited answer:
+
+```bash
+python generate.py "What causes an airplane to stall?"
+```
+
+`generate.py` talks to any OpenAI-compatible chat endpoint. By default it uses local
+Ollama (`llama3.1:8b`; install with `brew install ollama`, `brew services start ollama`,
+`ollama pull llama3.1:8b`). To use the course endpoint, set `LLM_BASE_URL`,
+`LLM_API_KEY` and `LLM_MODEL`. Answers use temperature 0 and a fixed seed. The answer
+cites excerpts as `[1]`, `[2]` and lists the sources it used; add `--show-context` to
+see every retrieved excerpt. The cited page is the PDF page where the section starts,
+not the printed page number.
+
+Queries are embedded with `encode_query` and documents with `encode_document`. The two
+add different prefixes; mixing them lowers retrieval quality.
 
 ## Evaluation
 
-- **Retrieval:** recall@5, recall@10, MRR against document-level labels.
-- **Answer quality:** 3-point rubric (correct, partial, wrong) scored by an
-  LLM judge, with human spot checks.
-- **Performance:** index build time, queries per second, recall@10 vs latency
-  across `hnsw.ef_search` settings, compared with an exact scan baseline.
-- **Held-out check:** 10 questions from our partner team, reported next to our
-  own results.
+**Question set.** 30 questions in `eval/questions.csv`, written by team members who read
+the source sections. Each has `relevant_doc_ids` (every section that answers it), an
+author, and a reference answer. Labels were found by searching the chunk text for
+phrases from each answer and reading the matching sections.
+
+```bash
+python load_questions.py eval/questions.csv
+```
+
+**Retrieval.** hit@5, hit@10, recall@5, recall@10 and MRR against the document-level
+labels. `k` counts chunks, not unique documents. Per-question output goes to
+`eval_results.csv`.
+
+```bash
+python evaluate.py
+python evaluate.py --ef 40
+```
+
+`--ef` sets `hnsw.ef_search` for the run.
+
+**Answer quality.** Answers come from `generate.py`. Each is scored on a 3-point rubric
+(correct, partial, wrong) against the question's reference answer, with human
+verification. _TODO: state whether scoring was done by an LLM judge, by hand, or both._
+
+**Performance.** Index build time, queries per second, and recall@10 against latency
+across `hnsw.ef_search`, compared with an exact scan: `python index.py`.
+
+**Held-out check.** 10 questions from our partner team are run through the same
+scripts and reported separately from our own.
 
 ## Results
 
-_TODO: fill in tables after the workshop._
+Measured Dec 3, 2026 on an Apple M4 Pro, full corpus (9,442 chunks), single runs.
+Details and failure analysis: `report/results-draft.md`.
+
+| Metric (our 30 questions) | HNSW (ef_search = 40) | Exact (index off) |
+|---------------------------|-----------------------|-------------------|
+| hit@5 / hit@10            | 0.900 / 0.900         | 0.900 / 0.900     |
+| recall@5 / recall@10      | 0.842 / 0.883         | 0.842 / 0.875     |
+| MRR                       | 0.781                 | 0.781             |
+
+The exact run used `PGOPTIONS="-c enable_indexscan=off" python evaluate.py`.
+
+| ef_search | recall@10 vs exact | mean ms | QPS |
+|-----------|--------------------|---------|-----|
+| exact (numpy) | 1.000 | 0.285 | 3,507 |
+| exact (Postgres scan) | 1.000 | 10.125 | 99 |
+| 10        | 0.943              | 0.339   | 2,949 |
+| 20        | 0.990              | 0.335   | 2,982 |
+| 40        | 0.997              | 0.405   | 2,467 |
+| 80        | 1.000              | 0.576   | 1,736 |
+| 160       | 1.000              | 0.865   | 1,157 |
+| 320       | 1.000              | 1.335   | 749 |
+
+Index build time and size: 2.00 s, 37 MB (m=16, ef_construction=64).
+
+Answer quality (correct / partial / wrong): _TODO_.
+
+Partner team's questions: _TODO_.
+
+## Known limitations
+
+- Tables and small print are dropped during PDF extraction (`ingest.py` keeps only body
+  text and captions). One of our questions (the troubleshooting-table answer on engine
+  run-on) fails for this reason; retrieval cannot return text that was never chunked.
+- Section boundaries come from font-size rules tuned on the FAA handbooks. The Airbus
+  manual has its own rules (`build_sections_a350`). 19 of its 82 sections are drawings
+  with one sentence of text; they fall under the 40-word minimum and are dropped.
+- The Navy aerodynamics handbook from the proposal is not included.
 
 ## Contributions
 
@@ -77,144 +244,17 @@ _TODO: one paragraph per member._
 
 ## AI assistance
 
-Written with AI assistance (Claude): `docker-compose.yml`, `load_pg.py`,
-`embed.py`, `retrieve.py`, and `generate.py`, plus the README's Embedding and
-Retrieval sections.
+Written with AI assistance (Claude): `docker-compose.yml`, `schema.sql`, `load_pg.py`,
+`embed.py`, `retrieve.py`, `generate.py`, `load_questions.py`, `evaluate.py`, and
+parts of this README.
 
-_TODO: add the other AI-assisted files. Every team member must be able to
-explain every line._
+The evaluation questions and their reference answers were written by team members who
+read the handbooks. Document labels were chosen by the team after reading the matching
+sections.
 
-### Ingestion:
+Also AI-assisted: the A350 parser in `ingest.py` (`build_sections_a350`) and a one-line
+fix in `index.py` (converting pgvector `Vector` objects to NumPy arrays).
 
-## Current setup (run from repo root)
-
-`data/` (PDFs) and `aviation.db` are not in git. Rebuild them from the PDFs (Option A). This is the reproducible path.
-
-### 1. Python environment
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install pymupdf
-```
-
-### Option A: Rebuild from the PDFs (reproducible path)
-
-**2. Download the six handbooks into `data/`**
-```bash
-mkdir -p data && cd data
-curl -L -o phak.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/faa-h-8083-25c.pdf
-curl -L -o afh.pdf  https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/airplane_handbook/00_afh_full.pdf
-curl -L -o amta.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/FAA-H-8083-31B_Aviation_Maintenance_Technician_Handbook.pdf
-curl -L -o amtg.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/amtg_handbook.pdf
-curl -L -o amtp.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/amt_powerplant_handbook.pdf
-cd ..
-```
-The Airbus manual blocks curl. Download it in a browser from Airbus's A350 "Aircraft Characteristics - Airport and Maintenance Planning" page and save it as `data/a350.pdf`. We use **Rev. Feb 01/26 (539 pages)**. The older 2023 file (496 pages) gives different A350 sections, so check the page count in step 3.
-
-**3. Check page counts**
-```bash
-python -c "
-import pymupdf, glob
-for f in sorted(glob.glob('data/*.pdf')):
-    print(f, len(pymupdf.open(f)), 'pages')
-"
-```
-Expected: a350 539, afh 406, amta 1052, amtg 677, amtp 500, phak 522. If a file is only a few KB, the download failed. Re-download it in a browser.
-
-**4. Run ingest**
-```bash
-python ingest.py aviation.db phak=data/phak.pdf afh=data/afh.pdf amta=data/amta.pdf amtg=data/amtg.pdf amtp=data/amtp.pdf a350=data/a350.pdf
-```
-Expected: 2,603 documents, 9,442 chunks. Use these exact names (`phak`, `afh`, ...). They become the start of every `doc_id`.
-
-**5. Verify**
-```bash
-sqlite3 aviation.db "SELECT handbook, COUNT(*) AS docs, MAX(page_start) AS last_page FROM documents GROUP BY handbook;"
-```
-Expected:
-```
-a350|63|506
-afh|251|373
-amta|924|992
-amtg|665|654
-amtp|257|456
-phak|443|450
-```
-
-### Option B (team only): shared copy
-Team members can download `aviation.db` from the team Google Drive instead of rebuilding, put it in the repo root, and run step 5 to confirm it matches. It's not in git on purpose: it contains the Airbus manual's text, which we link to but don't redistribute publicly.
-
-### Notes
-- Aerodynamics for Naval Aviators is not included: the FAA link in the proposal is dead and the PDF is a scan with OCR text.
-- If anyone changes `ingest.py`, push it and have everyone re-run step 4, so `doc_id`s stay in sync.
-- The A350 manual's layout differs from the FAA handbooks (12 pt body text, section codes such as `2-7-0` instead of "Chapter N"), so `ingest.py` reads it with its own function, `build_sections_a350`. The FAA rules are unchanged. 19 of its 82 sections are drawings with one sentence of text; they fall under the 40-word minimum and are dropped.
-- The team Drive copy of `aviation.db` (Option B) was built from the 2023 A350 file. Replace it with a rebuild before anyone uses Option B.
-- Later steps (embed, index, retrieve, evaluate) will be added below as they're built.
-
-### Embedding (EmbeddingGemma -> Postgres + pgvector)
-
-**1. Install the packages and get access to the model**
-```bash
-pip install -r requirements.txt
-```
-EmbeddingGemma is gated. Accept the license at https://huggingface.co/google/embeddinggemma-300m, then log in with an access token:
-```bash
-hf auth login
-```
-(`hf` replaced the older `huggingface-cli` command.)
-
-**2. Start Postgres and load the schema** (open Docker Desktop first)
-```bash
-docker compose up -d
-docker compose exec -T db psql -U postgres -d aviation_rag < schema.sql
-```
-
-**3. Copy `documents` and `chunks` from `aviation.db` into Postgres**
-```bash
-python load_pg.py aviation.db
-```
-
-**4. Embed every chunk**
-```bash
-python embed.py
-```
-Re-running skips chunks that already have an embedding.
-
-**5. Build the HNSW index and benchmark it**
-```bash
-python index.py
-```
-`index.py` builds `embeddings_hnsw_gemma300m`, times the build, and writes `results/index_benchmark.csv`.
-
-Queries must be embedded with `model.encode_query(...)`, not `encode_document(...)`. The two add different prefixes, and mixing them lowers retrieval quality.
-
-### Retrieval and answer generation
-
-**1. Retrieve the top-k chunks for a question**
-```bash
-python retrieve.py "What causes an airplane to stall?" -k 5
-```
-Prints each chunk with its cosine distance and citation, for example `PHAK ch. 5, "Stalls", PDF p. 122`. The page is the PDF page where the section starts, not the printed page number.
-
-**2. Install Ollama and the answer model (once)**
-```bash
-brew install ollama
-brew services start ollama
-ollama pull llama3.1:8b
-```
-The model download is about 5 GB. To try another model, pass `--model` or set `LLM_MODEL`.
-
-`generate.py` talks to any OpenAI-compatible chat endpoint, configured like Lab 10's `micro_rag.py`. By default it uses local Ollama. To use the course endpoint instead, set these three variables (values from class):
-```bash
-export LLM_BASE_URL=<course endpoint URL>
-export LLM_API_KEY=<course key>
-export LLM_MODEL=<course model name>
-```
-The project rules allow the course endpoint or a local model. Do not use a paid API.
-
-**3. Answer a question with citations**
-```bash
-python generate.py "What causes an airplane to stall?"
-```
-The answer cites excerpts as `[1]`, `[2]`, and so on, followed by a "Sources" list. Add `--show-context` to see every retrieved excerpt. Answers use temperature 0 and a fixed seed, so re-running gives the same answer.
-
+_TODO: confirm whether the rest of `ingest.py` and `index.py` were AI-assisted and list
+them here.
+Every team member must be able to explain every line._
