@@ -1,15 +1,22 @@
-"""Answer a question from the handbooks: retrieve top-k chunks, then ask a local LLM.
+"""Answer a question from the handbooks: retrieve top-k chunks, then ask an LLM.
 
-The LLM runs in Ollama (free, local). The prompt numbers the excerpts [1]..[k]
-and tells the model to cite them by number. The script then prints only the
-sources the answer actually cites, using the citation details from retrieve.py.
+The LLM is reached through an OpenAI-compatible chat endpoint, configured the
+same way as Lab 10's micro_rag.py:
+    LLM_BASE_URL  default http://localhost:11434/v1  (local Ollama)
+    LLM_MODEL     default llama3.1:8b
+    LLM_API_KEY   not needed for Ollama; set it for the course endpoint
+The project rules allow the course endpoint or a local model, not paid APIs.
 
-Setup (once):
+The prompt numbers the excerpts [1]..[k] and tells the model to cite them by
+number. The script then prints only the sources the answer actually cites,
+using the citation details from retrieve.py.
+
+Local setup (once):
     brew install ollama
     brew services start ollama      # runs the Ollama server in the background
     ollama pull llama3.1:8b
 
-usage: python generate.py "What causes an airplane to stall?" [-k 5] [--model llama3.1:8b] [--show-context]
+usage: python generate.py "What causes an airplane to stall?" [-k 5] [--model NAME] [--show-context]
 
 Use from other scripts:
     from generate import answer
@@ -25,8 +32,9 @@ import urllib.request
 
 from retrieve import cite, retrieve
 
-OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-LLM_MODEL = os.environ.get("OLLAMA_MODEL", "llama3.1:8b")
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "http://localhost:11434/v1")
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
+LLM_MODEL = os.environ.get("LLM_MODEL", "llama3.1:8b")
 NOT_FOUND = "The provided handbook excerpts do not answer this question."
 
 SYSTEM_PROMPT = f"""You answer aviation questions for student pilots and A&P mechanics.
@@ -44,7 +52,8 @@ def build_prompt(question, hits):
     return "Handbook excerpts:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question}"
 
 
-def call_ollama(system, user, model=LLM_MODEL):
+def call_llm(system, user, model=LLM_MODEL):
+    """Send one chat request to the OpenAI-compatible endpoint; return the reply text."""
     body = json.dumps(
         {
             "model": model,
@@ -52,26 +61,27 @@ def call_ollama(system, user, model=LLM_MODEL):
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
-            "stream": False,
             # temperature 0 and a fixed seed make answers repeatable for evaluation
-            "options": {"temperature": 0, "seed": 42, "num_ctx": 8192},
+            "temperature": 0,
+            "seed": 42,
         }
     ).encode()
     req = urllib.request.Request(
-        f"{OLLAMA_URL}/api/chat", data=body, headers={"Content-Type": "application/json"}
+        LLM_BASE_URL.rstrip("/") + "/chat/completions",
+        data=body,
+        headers={"Authorization": f"Bearer {LLM_API_KEY}", "Content-Type": "application/json"},
     )
     try:
         with urllib.request.urlopen(req, timeout=300) as resp:
-            return json.load(resp)["message"]["content"].strip()
+            return json.load(resp)["choices"][0]["message"]["content"].strip()
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace")
-        if e.code == 404:
+        if e.code == 404 and "localhost:11434" in LLM_BASE_URL:
             raise SystemExit(f"Ollama has no model '{model}'. Run: ollama pull {model}") from None
-        raise SystemExit(f"Ollama error {e.code}: {detail}") from None
+        raise SystemExit(f"LLM endpoint error {e.code}: {detail}") from None
     except urllib.error.URLError:
-        raise SystemExit(
-            f"Cannot reach Ollama at {OLLAMA_URL}. Start it with: brew services start ollama"
-        ) from None
+        hint = " Start Ollama with: brew services start ollama" if "localhost:11434" in LLM_BASE_URL else ""
+        raise SystemExit(f"Cannot reach the LLM endpoint at {LLM_BASE_URL}.{hint}") from None
 
 
 def answer(question, k=5, model=LLM_MODEL, ef_search=None):
@@ -80,7 +90,7 @@ def answer(question, k=5, model=LLM_MODEL, ef_search=None):
     `cited` lists the excerpt numbers the answer cites that really exist (1..k).
     """
     hits = retrieve(question, k=k, ef_search=ef_search)
-    text = call_ollama(SYSTEM_PROMPT, build_prompt(question, hits), model=model)
+    text = call_llm(SYSTEM_PROMPT, build_prompt(question, hits), model=model)
     numbers = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text)})
     cited = [n for n in numbers if 1 <= n <= len(hits)]
     return {"question": question, "answer": text, "cited": cited, "hits": hits, "model": model}

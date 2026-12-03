@@ -77,7 +77,11 @@ _TODO: one paragraph per member._
 
 ## AI assistance
 
-_TODO: list which code was AI-assisted. Every team member must be able to
+Written with AI assistance (Claude): `docker-compose.yml`, `load_pg.py`,
+`embed.py`, `retrieve.py`, and `generate.py`, plus the README's Embedding and
+Retrieval sections.
+
+_TODO: add the other AI-assisted files. Every team member must be able to
 explain every line._
 
 ### Ingestion:
@@ -197,7 +201,15 @@ brew install ollama
 brew services start ollama
 ollama pull llama3.1:8b
 ```
-The model download is about 5 GB. To try another model, pass `--model` or set `OLLAMA_MODEL`.
+The model download is about 5 GB. To try another model, pass `--model` or set `LLM_MODEL`.
+
+`generate.py` talks to any OpenAI-compatible chat endpoint, configured like Lab 10's `micro_rag.py`. By default it uses local Ollama. To use the course endpoint instead, set these three variables (values from class):
+```bash
+export LLM_BASE_URL=<course endpoint URL>
+export LLM_API_KEY=<course key>
+export LLM_MODEL=<course model name>
+```
+The project rules allow the course endpoint or a local model. Do not use a paid API.
 
 **3. Answer a question with citations**
 ```bash
