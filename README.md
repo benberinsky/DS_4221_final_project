@@ -1,6 +1,6 @@
 # DS 4221 Final Project - Aviation RAG
 
-Question answering over seven aviation handbooks (FAA, U.S. Navy, Airbus),
+Question answering over six aviation handbooks (FAA, Airbus),
 with cited handbook sections. Built for Advanced Databases for Data Science,
 Fall 2026.
 
@@ -16,9 +16,9 @@ Pipeline: PDF -> chunk -> embed (EmbeddingGemma) -> PostgreSQL + pgvector
 
 ## Corpus
 
-Seven handbooks (4,087 pages). The PDFs are **not** committed to this repo.
+Six handbooks (3,696 pages). The PDFs are **not** committed to this repo.
 Run `python src/download.py` to fetch them from the URLs listed in
-`corpus_urls.txt`. Six are U.S. government works; the Airbus A350 manual is
+`corpus_urls.txt`. Five are U.S. government works; the Airbus A350 manual is
 publicly posted by Airbus and is linked, not redistributed.
 
 ## Setup
@@ -109,8 +109,7 @@ curl -L -o amtg.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/a
 curl -L -o amtp.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/amt_powerplant_handbook.pdf
 cd ..
 ```
-The Airbus manual blocks curl. Open this link in a browser and save it as `data/a350.pdf`:
-https://www.aircraft.airbus.com/sites/g/files/jlcbta126/files/2023-02/Airbus-Commercial-Aircraft-AC-A350-900-1000.pdf
+The Airbus manual blocks curl. Download it in a browser from Airbus's A350 "Aircraft Characteristics - Airport and Maintenance Planning" page and save it as `data/a350.pdf`. We use **Rev. Feb 01/26 (539 pages)**. The older 2023 file (496 pages) gives different A350 sections, so check the page count in step 3.
 
 **3. Check page counts**
 ```bash
@@ -120,13 +119,13 @@ for f in sorted(glob.glob('data/*.pdf')):
     print(f, len(pymupdf.open(f)), 'pages')
 "
 ```
-Expected: a350 496, afh 406, amta 1052, amtg 677, amtp 500, phak 522. If a file is only a few KB, the download failed. Re-download it in a browser.
+Expected: a350 539, afh 406, amta 1052, amtg 677, amtp 500, phak 522. If a file is only a few KB, the download failed. Re-download it in a browser.
 
 **4. Run ingest**
 ```bash
 python ingest.py aviation.db phak=data/phak.pdf afh=data/afh.pdf amta=data/amta.pdf amtg=data/amtg.pdf amtp=data/amtp.pdf a350=data/a350.pdf
 ```
-Expected: 2,568 documents, 9,312 chunks. Use these exact names (`phak`, `afh`, ...). They become the start of every `doc_id`.
+Expected: 2,603 documents, 9,442 chunks. Use these exact names (`phak`, `afh`, ...). They become the start of every `doc_id`.
 
 **5. Verify**
 ```bash
@@ -134,7 +133,7 @@ sqlite3 aviation.db "SELECT handbook, COUNT(*) AS docs, MAX(page_start) AS last_
 ```
 Expected:
 ```
-a350|28|464
+a350|63|506
 afh|251|373
 amta|924|992
 amtg|665|654
@@ -148,6 +147,8 @@ Team members can download `aviation.db` from the team Google Drive instead of re
 ### Notes
 - Aerodynamics for Naval Aviators is not included: the FAA link in the proposal is dead and the PDF is a scan with OCR text.
 - If anyone changes `ingest.py`, push it and have everyone re-run step 4, so `doc_id`s stay in sync.
+- The A350 manual's layout differs from the FAA handbooks (12 pt body text, section codes such as `2-7-0` instead of "Chapter N"), so `ingest.py` reads it with its own function, `build_sections_a350`. The FAA rules are unchanged. 19 of its 82 sections are drawings with one sentence of text; they fall under the 40-word minimum and are dropped.
+- The team Drive copy of `aviation.db` (Option B) was built from the 2023 A350 file. Replace it with a rebuild before anyone uses Option B.
 - Later steps (embed, index, retrieve, evaluate) will be added below as they're built.
 
 ### Embedding (EmbeddingGemma -> Postgres + pgvector)

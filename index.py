@@ -77,7 +77,8 @@ def load_vectors(pg):
         (MODEL_TAG,),
     ).fetchall()
     ids = [r[0] for r in rows]
-    V = np.stack([np.asarray(r[1], dtype=np.float32) for r in rows])
+    # register_vector returns pgvector Vector objects; to_numpy() converts them.
+    V = np.stack([np.asarray(r[1].to_numpy(), dtype=np.float32) for r in rows])
     return ids, V
 
 

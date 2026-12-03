@@ -67,8 +67,64 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:50]
 
 
+A350_CODE_RE = re.compile(r"^(\d{1,2})-\d{1,2}-\d{1,2}$")  # section code, e.g. "2-7-0"
+A350_SKIP_RE = re.compile(r"^(Page \d+|[A-Z][a-z]{2} \d{2}/\d{2}|Issue:.*|Rev:.*)$")
+
+
+def build_sections_a350(path, handbook):
+    """Sections for the Airbus A350 Aircraft Characteristics manual (Rev. Feb 01/26).
+
+    Its layout differs from the FAA handbooks, so the font rules above find nothing:
+      - every page shows its section code (e.g. "2-7-0") in 25 pt bold
+      - a section's first page repeats the code in 12 pt bold, then its title in 12 pt bold
+      - body text is 12 pt regular; figure titles are 11 pt ("FIGURE-..." ids are dropped)
+    Pages before the first section code (cover, highlights, contents) are skipped.
+    """
+    sections, current, seen = [], None, {}
+    page_code, expect_title = None, False
+
+    def flush():
+        if current and len(" ".join(current["lines"]).split()) >= 40:
+            sections.append(current)
+
+    for page, size, bold, text in extract_lines(path):
+        text = text.strip()
+        if size >= 20 and bold and A350_CODE_RE.match(text):
+            page_code = text  # the code shown at the top of this page
+            continue
+        if page_code is None:
+            continue  # front matter
+        if bold and 11.5 <= size < 13 and text == page_code:
+            expect_title = True  # the next bold line is this section's title
+            continue
+        if expect_title and bold and 11.5 <= size < 13 and not text.startswith("**"):
+            flush()
+            chapter = A350_CODE_RE.match(page_code).group(1)
+            base = f"{handbook}-ch{int(chapter):02d}-{slug(text)}"
+            seen[base] = seen.get(base, 0) + 1
+            doc_id = base if seen[base] == 1 else f"{base}-{seen[base]}"
+            current = {
+                "doc_id": doc_id,
+                "handbook": handbook,
+                "chapter": chapter,
+                "title": f"{page_code} {text}",
+                "page_start": page,
+                "lines": [],
+            }
+            expect_title = False
+            continue
+        if current is None or bold or A350_SKIP_RE.match(text):
+            continue  # applicability lines ("**ON A/C ..."), headers, page footers
+        if 11.5 <= size < 13 or (10.5 <= size < 11.5 and not text.startswith(("FIGURE-", "(Sheet"))):
+            current["lines"].append(text)
+    flush()
+    return sections
+
+
 def build_sections(path, handbook):
     """Group body lines under the most recent heading. One section = one document."""
+    if handbook == "a350":
+        return build_sections_a350(path, handbook)
     sections, chapter, current = [], "0", None
     seen = {}
 
