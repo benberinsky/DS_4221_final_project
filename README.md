@@ -175,16 +175,33 @@ python embed.py
 ```
 Re-running skips chunks that already have an embedding.
 
-**5. Build the HNSW index and record the build time**
+**5. Build the HNSW index and benchmark it**
 ```bash
-docker compose exec db psql -U postgres -d aviation_rag
+python index.py
 ```
-```sql
-\timing on
-CREATE INDEX embeddings_hnsw_gemma ON embeddings
-  USING hnsw (vector vector_cosine_ops) WITH (m = 16, ef_construction = 64)
-  WHERE model = 'embeddinggemma-300m';
-```
+`index.py` builds `embeddings_hnsw_gemma300m`, times the build, and writes `results/index_benchmark.csv`.
 
 Queries must be embedded with `model.encode_query(...)`, not `encode_document(...)`. The two add different prefixes, and mixing them lowers retrieval quality.
+
+### Retrieval and answer generation
+
+**1. Retrieve the top-k chunks for a question**
+```bash
+python retrieve.py "What causes an airplane to stall?" -k 5
+```
+Prints each chunk with its cosine distance and citation, for example `PHAK ch. 5, "Stalls", PDF p. 122`. The page is the PDF page where the section starts, not the printed page number.
+
+**2. Install Ollama and the answer model (once)**
+```bash
+brew install ollama
+brew services start ollama
+ollama pull llama3.1:8b
+```
+The model download is about 5 GB. To try another model, pass `--model` or set `OLLAMA_MODEL`.
+
+**3. Answer a question with citations**
+```bash
+python generate.py "What causes an airplane to stall?"
+```
+The answer cites excerpts as `[1]`, `[2]`, and so on, followed by a "Sources" list. Add `--show-context` to see every retrieved excerpt. Answers use temperature 0 and a fixed seed, so re-running gives the same answer.
 
