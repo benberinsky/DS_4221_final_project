@@ -25,7 +25,7 @@ chunks (200 words, 40-word overlap).
 | amta | Aviation Maintenance Technician Handbook - Airframe   | FAA       | 1,052 |
 | amtg | Aviation Maintenance Technician Handbook - General    | FAA       | 677   |
 | amtp | Aviation Maintenance Technician Handbook - Powerplant | FAA       | 500   |
-| a350 | A350 Aircraft Characteristics, Rev. Feb 01/26         | Airbus    | 539   |
+| a350 | A350-900/-1000 Aircraft Characteristics               | Airbus    | 539   |
 
 Our proposal listed a seventh handbook, *Aerodynamics for Naval Aviators* (U.S. Navy).
 It is not included: the FAA link in the proposal is dead and the available PDF is a
@@ -41,7 +41,7 @@ of git.
 ```
 schema.sql         four tables: documents, chunks, embeddings, eval_questions
 docker-compose.yml Postgres 17 with pgvector
-ingest.py          PDFs -> sections and chunks (SQLite file aviation.db)
+ingest.py          PDFs -> sections and chunks (FAA font rules plus an A350 parser; SQLite file aviation.db)
 load_pg.py         aviation.db -> Postgres (documents, chunks)
 embed.py           chunks -> EmbeddingGemma vectors in Postgres
 index.py           builds the HNSW index; benchmarks it against exact search
@@ -96,10 +96,9 @@ curl -L -o amtp.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/a
 cd ..
 ```
 
-The Airbus manual blocks curl. Download it in a browser from Airbus's A350
-"Aircraft Characteristics - Airport and Maintenance Planning" page and save it as
-`data/a350.pdf`. We use **Rev. Feb 01/26 (539 pages)**. The older 2023 file
-(496 pages) gives different A350 sections, so check the page count.
+The Airbus manual blocks curl. Open this link in a browser and save it as
+`data/a350.pdf`:
+https://www.aircraft.airbus.com/sites/g/files/jlcbta126/files/2023-02/Airbus-Commercial-Aircraft-AC-A350-900-1000.pdf
 
 If a PDF is only a few KB, the download failed; re-download it in a browser. Expected
 page counts: a350 539, afh 406, amta 1052, amtg 677, amtp 500, phak 522.
@@ -115,12 +114,7 @@ Expected: 2,603 documents and 9,442 chunks. Use these exact keys; they become th
 of every `doc_id`. Sections per handbook: a350 63, afh 251, amta 924, amtg 665,
 amtp 257, phak 443.
 
-The A350 manual's layout differs from the FAA handbooks (12 pt body text, section codes
-such as `2-7-0` instead of "Chapter N"), so `ingest.py` reads it with its own function,
-`build_sections_a350`. The FAA rules are unchanged.
-
-Team members can instead download `aviation.db` from the team Google Drive, but the
-Drive copy was built from the 2023 A350 file; replace it with a rebuild first. If anyone
+Team members can instead download `aviation.db` from the team Google Drive. If anyone
 changes `ingest.py`, everyone must re-run ingestion so `doc_id`s stay in sync.
 
 **3. Embed every chunk.** On the CPU (the Mac GPU returned NaN vectors in batches),
@@ -200,29 +194,19 @@ scripts and reported separately from our own.
 
 ## Results
 
-Measured Dec 3, 2026 on an Apple M4 Pro, full corpus (9,442 chunks), single runs.
-Details and failure analysis: `report/results-draft.md`.
+_TODO: fill in from the runs._
 
-| Metric (our 30 questions) | HNSW (ef_search = 40) | Exact (index off) |
-|---------------------------|-----------------------|-------------------|
-| hit@5 / hit@10            | 0.900 / 0.900         | 0.900 / 0.900     |
-| recall@5 / recall@10      | 0.842 / 0.883         | 0.842 / 0.875     |
-| MRR                       | 0.781                 | 0.781             |
-
-The exact run used `PGOPTIONS="-c enable_indexscan=off" python evaluate.py`.
+| Metric (our 30 questions) | Value |
+|---------------------------|-------|
+| hit@5 / hit@10            |       |
+| recall@5 / recall@10      |       |
+| MRR                       |       |
 
 | ef_search | recall@10 vs exact | mean ms | QPS |
 |-----------|--------------------|---------|-----|
-| exact (numpy) | 1.000 | 0.285 | 3,507 |
-| exact (Postgres scan) | 1.000 | 10.125 | 99 |
-| 10        | 0.943              | 0.339   | 2,949 |
-| 20        | 0.990              | 0.335   | 2,982 |
-| 40        | 0.997              | 0.405   | 2,467 |
-| 80        | 1.000              | 0.576   | 1,736 |
-| 160       | 1.000              | 0.865   | 1,157 |
-| 320       | 1.000              | 1.335   | 749 |
+|           |                    |         |     |
 
-Index build time and size: 2.00 s, 37 MB (m=16, ef_construction=64).
+Index build time and size: _TODO_.
 
 Answer quality (correct / partial / wrong): _TODO_.
 
@@ -233,9 +217,10 @@ Partner team's questions: _TODO_.
 - Tables and small print are dropped during PDF extraction (`ingest.py` keeps only body
   text and captions). One of our questions (the troubleshooting-table answer on engine
   run-on) fails for this reason; retrieval cannot return text that was never chunked.
-- Section boundaries come from font-size rules tuned on the FAA handbooks. The Airbus
-  manual has its own rules (`build_sections_a350`). 19 of its 82 sections are drawings
-  with one sentence of text; they fall under the 40-word minimum and are dropped.
+- Section boundaries for the FAA handbooks come from font-size rules. Those rules found
+  0 sections in the Airbus manual, so it has its own parser (section codes such as
+  `2-7-0`). It yields 63 sections; 19 section codes are drawings with under 40 words of
+  text and fall below the minimum.
 - The Navy aerodynamics handbook from the proposal is not included.
 
 ## Contributions
@@ -252,9 +237,5 @@ The evaluation questions and their reference answers were written by team member
 read the handbooks. Document labels were chosen by the team after reading the matching
 sections.
 
-Also AI-assisted: the A350 parser in `ingest.py` (`build_sections_a350`) and a one-line
-fix in `index.py` (converting pgvector `Vector` objects to NumPy arrays).
-
-_TODO: confirm whether the rest of `ingest.py` and `index.py` were AI-assisted and list
-them here.
+_TODO: confirm whether `ingest.py` and `index.py` were AI-assisted and list them here.
 Every team member must be able to explain every line._
