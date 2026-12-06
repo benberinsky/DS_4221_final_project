@@ -169,18 +169,23 @@ phrases from each answer and reading the matching sections.
 
 ```bash
 python load_questions.py eval/questions.csv
+python load_questions.py eval/partner_questions.csv
 ```
+
+`eval/partner_questions.csv` holds the partner team's 10 questions (`q_id` p1–p10,
+author `Partner`). Both files load into the same `eval_questions` table.
 
 **Retrieval.** hit@5, hit@10, recall@5, recall@10 and MRR against the document-level
-labels. `k` counts chunks, not unique documents. Per-question output goes to
-`eval_results.csv`.
+labels. `k` counts chunks, not unique documents. Report our questions and the partner
+team's separately:
 
 ```bash
-python evaluate.py
-python evaluate.py --ef 40
+python evaluate.py --exclude-author Partner --out results/eval_results_own.csv
+python evaluate.py --author Partner --out results/eval_results_partner.csv
 ```
 
-`--ef` sets `hnsw.ef_search` for the run.
+Plain `python evaluate.py` scores all 40 questions together and writes
+`eval_results.csv`. `--ef` sets `hnsw.ef_search` for the run.
 
 **Answer quality.** Answers come from `generate.py`. Each is scored on a 3-point rubric
 (correct, partial, wrong) against the question's reference answer, with human

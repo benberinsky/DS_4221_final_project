@@ -9,8 +9,13 @@ to its doc_id, and compare with eval_questions.relevant_doc_ids.
 
 Note k counts chunks, not unique documents.
 
-usage: python evaluate.py [--ef 40] [--author NAME]
-Writes eval_results.csv (one row per question) for the failure analysis.
+usage: python evaluate.py [--ef 40] [--author NAME | --exclude-author NAME] [--out FILE]
+Writes eval_results.csv (or --out) with one row per question, for the failure analysis.
+
+Our own questions and the partner team's (author 'Partner') share one table; report them
+separately:
+  python evaluate.py --exclude-author Partner --out results/eval_results_own.csv
+  python evaluate.py --author Partner         --out results/eval_results_partner.csv
 """
 
 import argparse
@@ -35,6 +40,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ef", type=int, default=None, help="hnsw.ef_search")
     ap.add_argument("--author", default=None, help="only this author's questions")
+    ap.add_argument("--exclude-author", default=None, help="every question except this author's")
+    ap.add_argument("--out", default="eval_results.csv", help="per-question CSV to write")
     args = ap.parse_args()
 
     model = SentenceTransformer(MODEL_ID, device="cpu")
@@ -46,9 +53,14 @@ def main():
             pg.execute(f"SET hnsw.ef_search = {int(args.ef)}")
         sql = "SELECT q_id, question, relevant_doc_ids, author FROM eval_questions"
         params = ()
+        if args.author and args.exclude_author:
+            raise SystemExit("use --author or --exclude-author, not both")
         if args.author:
             sql += " WHERE author = %s"
             params = (args.author,)
+        elif args.exclude_author:
+            sql += " WHERE author <> %s"
+            params = (args.exclude_author,)
         questions = pg.execute(sql + " ORDER BY q_id", params).fetchall()
 
         for q_id, question, relevant, author in questions:
@@ -95,11 +107,11 @@ def main():
         if not r["hit@10"]:
             print(f"  {r['q_id']}: {r['question'][:80]}")
 
-    with open("eval_results.csv", "w", newline="", encoding="utf-8") as f:
+    with open(args.out, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(out_rows[0]))
         w.writeheader()
         w.writerows(out_rows)
-    print("wrote eval_results.csv")
+    print(f"wrote {args.out}")
 
 
 if __name__ == "__main__":

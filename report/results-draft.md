@@ -112,6 +112,45 @@ and hit rates are identical to exact search.
 first result is relevant. In the other 6, the first relevant section is at rank
 2 (three questions), rank 3 (two), or rank 4 (one).
 
+## Partner team's questions (held-out check)
+
+The partner team wrote 10 questions about our corpus and labeled each with 1–5 of
+our sections (`eval/partner_questions.csv`). We ran them through the same system,
+with no changes, on Dec 6, 2026 (HNSW, `ef_search = 40`).
+
+| Question set | n | hit@5 | hit@10 | recall@5 | recall@10 | MRR |
+|---|---|---|---|---|---|---|
+| Ours | 30 | 0.900 | 0.900 | 0.842 | 0.883 | 0.781 |
+| Partner team's | 10 | 1.000 | 1.000 | 0.930 | 0.950 | 0.767 |
+
+Every partner question had a relevant section in the top 5. Six had one at rank 1,
+two at rank 2 (p4, p9), and two at rank 3 (p3, p5). So the partner set has a higher
+hit rate but a slightly lower MRR than ours.
+
+We expected held-out questions to score lower, and they did not. Possible reasons,
+which the report should weigh rather than assert:
+
+- **The sample is small.** 10 of 10 vs 27 of 30 questions with a hit is a
+  difference of 3 questions. It is not evidence that the system does better on
+  unseen questions.
+- **The partner questions are broad textbook topics** (the four forces, ground
+  effect, density altitude). Each has a section whose title matches it closely.
+  Our misses were narrower questions (a specific engine-start procedure, engine
+  run-on).
+
+Where the partner set loses rank, the labels may be part of the cause:
+
+| Question | Labeled section(s) | What ranked above them |
+|---|---|---|
+| p3. Three types of airframe structural stresses | AMTA ch. 4 "Aircraft Metal Structural Repair" (rank 3) | AMTA ch. 1 "Major Structural Stresses" (ranks 1 and 2), not labeled |
+| p5. Difference between a stall and a spin, and recovery | AFH ch. 5 "Stalls" (rank 3) | AFH ch. 13 "Spin Awareness and Stalls" (rank 1), not labeled |
+| p4. Why a propeller is twisted from hub to tip | AMTP "Propeller Aerodynamic Process", PHAK "Basic Propeller Principles" (ranks 2, 3) | PHAK ch. 7 "Powerplant" (rank 1), not labeled |
+| p9. How to determine density altitude | PHAK "Density Altitude" (rank 2), PHAK "Types of Altitude" (not in top 10) | PHAK ch. 4 "Pressure" (ranks 1, 3, 5) |
+
+For p3 and p5, the unlabeled top result's title matches the question directly.
+Someone should read those sections before the report counts them as wrong. This is
+the same labeling issue as AFH's "Chapter Summary" for our question 3.
+
 ## Query latency and example answers
 
 Six questions, with both models already loaded in memory:
@@ -182,7 +221,8 @@ dropped. This likely affects other sections too.
 
 ## Still to measure
 
-- [ ] The partner team's 10 questions, reported next to ours.
+- [x] The partner team's 10 questions, reported next to ours (see above).
+- [ ] Read the unlabeled top results for partner questions p3 and p5.
 - [ ] Answer quality on all 30 questions: graded rubric or LLM judge, with human
       spot checks.
 - [ ] A second configuration that changes retrieval results (for example,
