@@ -98,7 +98,7 @@ cd ..
 
 The Airbus manual blocks curl. Open this link in a browser and save it as
 `data/a350.pdf`:
-https://www.aircraft.airbus.com/sites/g/files/jlcbta126/files/2023-02/Airbus-Commercial-Aircraft-AC-A350-900-1000.pdf
+https://mediaassets.airbus.com/pm_38_787_787482-4sir0n2x4f.pdf?fileName=a350-aircraft-characteristics-airport-and-maintenance-planning.pdf
 
 If a PDF is only a few KB, the download failed; re-download it in a browser. Expected
 page counts: a350 539, afh 406, amta 1052, amtg 677, amtp 500, phak 522.
