@@ -93,12 +93,18 @@ curl -L -o afh.pdf https://www.faa.gov/sites/faa.gov/files/regulations_policies/
 curl -L -o amta.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/FAA-H-8083-31B_Aviation_Maintenance_Technician_Handbook.pdf
 curl -L -o amtg.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/amtg_handbook.pdf
 curl -L -o amtp.pdf https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/amt_powerplant_handbook.pdf
+curl -L -o a350.pdf "https://mediaassets.airbus.com/pm_38_787_787482-4sir0n2x4f.pdf?fileName=a350-aircraft-characteristics-airport-and-maintenance-planning.pdf"
 cd ..
 ```
 
-The Airbus manual blocks curl. Open this link in a browser and save it as
-`data/a350.pdf`:
-https://mediaassets.airbus.com/pm_38_787_787482-4sir0n2x4f.pdf?fileName=a350-aircraft-characteristics-airport-and-maintenance-planning.pdf
+The A350 file is *Aircraft Characteristics – Airport and Maintenance Planning*,
+Rev. Feb 01/26 (539 pages). Do not use the older 2023 file (496 pages): it gives
+different A350 sections and `doc_id`s. Check that you have the same file:
+
+```bash
+shasum -a 256 data/a350.pdf
+# 3e09c9da43c910991b7044d7c0187f989f854e5d20bab72d1bfa39a932840edc
+```
 
 If a PDF is only a few KB, the download failed; re-download it in a browser. Expected
 page counts: a350 539, afh 406, amta 1052, amtg 677, amtp 500, phak 522.
