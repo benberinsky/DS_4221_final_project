@@ -236,17 +236,24 @@ Partner team's questions: _TODO_.
 
 ## Contributions
 
-_TODO: one paragraph per member._
+All three of us wrote evaluation questions and worked together on the architecture and
+design decisions.
+
+**Ben** led the partner-team question swap and its evaluation, and led the
+writing of the evaluation questions.
+
+**Stefan** led the analysis of the evaluation results on our own questions.
+
+**Tyler** led the writing and running of the pipeline scripts.
 
 ## AI assistance
 
-Written with AI assistance (Claude): `docker-compose.yml`, `schema.sql`, `load_pg.py`,
-`embed.py`, `retrieve.py`, `generate.py`, `load_questions.py`, `evaluate.py`, and
-parts of this README.
+Written with AI assistance: `ingest.py`, `index.py`, `docker-compose.yml`, `schema.sql`,
+`load_pg.py`, `embed.py`, `retrieve.py`, `generate.py`, `load_questions.py`,
+`evaluate.py`, and parts of this README.
 
 The evaluation questions and their reference answers were written by team members who
 read the handbooks. Document labels were chosen by the team after reading the matching
 sections.
 
-_TODO: confirm whether `ingest.py` and `index.py` were AI-assisted and list them here.
-Every team member must be able to explain every line._
+Every team member can explain every line of the code.
