@@ -195,7 +195,7 @@ Plain `python evaluate.py` scores all 40 questions together and writes
 
 **Answer quality.** Answers come from `generate.py`. Each is scored on a 3-point rubric
 (correct, partial, wrong) against the question's reference answer, with human
-verification. _TODO: state whether scoring was done by an LLM judge, by hand, or both._
+verification. We scored them based off an LLM judge before verifying ourselves.
 
 **Performance.** Index build time, queries per second, and recall@10 against latency
 across `hnsw.ef_search`, compared with an exact scan: `python index.py`.
@@ -243,8 +243,6 @@ questions.
 Index build: 2.00 s for 9,442 vectors; index size 37 MB. Inside Postgres, HNSW at
 `ef_search = 40` is about 25 times faster than an exact scan. At this corpus size,
 exact search in NumPy is as fast as HNSW.
-
-**Answer quality (correct / partial / wrong):** _TODO_
 
 ## Known limitations
 
