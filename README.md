@@ -195,7 +195,7 @@ Plain `python evaluate.py` scores all 40 questions together and writes
 
 **Answer quality.** Answers come from `generate.py`. Each is scored on a 3-point rubric
 (correct, partial, wrong) against the question's reference answer, with human
-verification. We scored them based off an LLM judge before verifying ourselves.
+verification.
 
 **Performance.** Index build time, queries per second, and recall@10 against latency
 across `hnsw.ef_search`, compared with an exact scan: `python index.py`.
