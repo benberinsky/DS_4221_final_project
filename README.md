@@ -205,23 +205,46 @@ scripts and reported separately from our own.
 
 ## Results
 
-_TODO: fill in from the runs._
+Measured Dec 3-6, 2026 on an Apple M4 Pro (24 GB) over the full six-handbook corpus
+(9,442 chunks). Retrieval uses HNSW at `ef_search = 40`; `k` counts chunks. Timings are
+single runs on one laptop.
 
-| Metric (our 30 questions) | Value |
-|---------------------------|-------|
-| hit@5 / hit@10            |       |
-| recall@5 / recall@10      |       |
-| MRR                       |       |
+**Retrieval quality**
 
-| ef_search | recall@10 vs exact | mean ms | QPS |
-|-----------|--------------------|---------|-----|
-|           |                    |         |     |
+| Question set    | n  | hit@5 | hit@10 | recall@5 | recall@10 | MRR   |
+|-----------------|----|-------|--------|----------|-----------|-------|
+| Ours            | 30 | 0.900 | 0.900  | 0.842    | 0.883     | 0.781 |
+| Partner team's  | 10 | 1.000 | 1.000  | 0.930    | 0.950     | 0.767 |
 
-Index build time and size: _TODO_.
+Exact search (index disabled) gives the same hit rates and MRR on our questions, with
+recall@10 of 0.875. Three of our 30 questions have no relevant section in the top 10:
+Q1 (ground roll), Q10 (turbine restart) and Q17 (engine run-on). Q17 fails because its
+answer was never ingested (see Known limitations). All 10 partner questions have a
+relevant section in the top 5.
 
-Answer quality (correct / partial / wrong): _TODO_.
+The partner labels were written by our team. For p3 and p5, the top-ranked section was
+not labeled but its title matches the question, so the partner scores may be slightly
+understated. The 10-question sample is too small to say the system does better on unseen
+questions.
 
-Partner team's questions: _TODO_.
+**Index: HNSW vs exact search** (our 30 questions as queries, k = 10)
+
+| Method                          | ef_search | recall@10 vs exact | mean ms | QPS   |
+|---------------------------------|-----------|--------------------|---------|-------|
+| Exact, NumPy (in memory)        | -         | 1.000              | 0.285   | 3,507 |
+| Exact, Postgres sequential scan | -         | 1.000              | 10.125  | 99    |
+| HNSW                            | 10        | 0.943              | 0.339   | 2,949 |
+| HNSW                            | 20        | 0.990              | 0.335   | 2,982 |
+| HNSW                            | 40        | 0.997              | 0.405   | 2,467 |
+| HNSW                            | 80        | 1.000              | 0.576   | 1,736 |
+| HNSW                            | 160       | 1.000              | 0.865   | 1,157 |
+| HNSW                            | 320       | 1.000              | 1.335   | 749   |
+
+Index build: 2.00 s for 9,442 vectors; index size 37 MB. Inside Postgres, HNSW at
+`ef_search = 40` is about 25 times faster than an exact scan. At this corpus size,
+exact search in NumPy is as fast as HNSW.
+
+**Answer quality (correct / partial / wrong):** _TODO_
 
 ## Known limitations
 
@@ -255,5 +278,3 @@ Written with AI assistance: `ingest.py`, `index.py`, `docker-compose.yml`, `sche
 The evaluation questions and their reference answers were written by team members who
 read the handbooks. Document labels were chosen by the team after reading the matching
 sections.
-
-Every team member can explain every line of the code.
